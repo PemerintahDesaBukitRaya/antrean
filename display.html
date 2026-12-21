@@ -200,6 +200,25 @@ async function rpc(name, params){
   return data;
 }
 
+  async function loadStaffNames(){
+  try{
+    const rows = await rpc("get_petugas_aktif_loket", {});
+    const names = {};
+
+    (Array.isArray(rows) ? rows : []).forEach(row => {
+      const code = String(row.counter_code || "").toUpperCase();
+      names[code] = String(row.staff_name || "").trim();
+    });
+
+    ["A","B","C","D","E"].forEach(code => {
+      const el = document.querySelector("#card-" + code + " .person");
+      if(el) el.textContent = names[code] || "Belum ditetapkan";
+    });
+  }catch(e){
+    console.error("Gagal memuat nama petugas:", e);
+  }
+}
+  
 function normalize(raw){
   if(!raw) return null;
   if(typeof raw === "string"){
@@ -392,6 +411,9 @@ function clock(){
     " • " +
     d.toLocaleTimeString("id-ID", {hour:"2-digit",minute:"2-digit",second:"2-digit"});
 }
+loadStaffNames();
+setInterval(loadStaffNames,30000);
+
 refresh();
 setInterval(refresh,1000);
 </script>
