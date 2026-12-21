@@ -103,6 +103,35 @@ async function rpc(name,params){
  return data;
 }
 
+async function loadStaffNames(){
+  try{
+    const rows = await rpc("get_petugas_aktif_loket", {});
+
+    (Array.isArray(rows) ? rows : []).forEach(row => {
+      const code = String(row.counter_code || "").toUpperCase();
+      const name = String(row.staff_name || "").trim() || "Belum ditetapkan";
+
+      if(destinationData[code]){
+        destinationData[code].person = name;
+      }
+
+      const button = document.querySelector(
+        '.destination[data-counter="' + code + '"] small'
+      );
+
+      if(button){
+        button.textContent = name;
+      }
+    });
+
+    personName.textContent =
+      destinationData[activeCounter]?.person || "";
+
+  }catch(e){
+    console.error("Gagal memuat nama petugas:", e);
+  }
+}
+
 function renderQueue(data){
  if(!data||!data.queue_id){
   activeQueue=null;
@@ -193,12 +222,21 @@ document.querySelectorAll(".destination").forEach(btn=>btn.addEventListener("cli
  await loadActive();
 }));
 
-(function init(){
- const d=destinationData[activeCounter];
- destinationTitle.textContent=d.title;
- personName.textContent=d.person;
- document.querySelectorAll(".destination").forEach(btn=>btn.classList.toggle("active",btn.dataset.counter===activeCounter));
- loadActive();
- setInterval(loadActive,5000);
+
+(async function init(){
+  const d=destinationData[activeCounter];
+  destinationTitle.textContent=d.title;
+  personName.textContent=d.person;
+
+  document.querySelectorAll(".destination").forEach(btn=>
+    btn.classList.toggle("active",btn.dataset.counter===activeCounter)
+  );
+
+  await loadStaffNames();
+  loadActive();
+
+  setInterval(loadActive,5000);
+  setInterval(loadStaffNames,30000);
 })();
+
 </script></body></html>
