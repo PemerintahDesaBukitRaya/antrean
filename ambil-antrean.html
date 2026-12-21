@@ -95,6 +95,7 @@ input:focus,select:focus{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(18,
 <div id="ticketName" class="name">-</div>
 <div id="ticketService" class="small" style="margin-top:7px">-</div>
 <div id="ticketCounter" class="small" style="margin-top:3px">-</div>
+ <div id="ticketStaff" class="small" style="margin-top:5px;font-weight:700;color:var(--blue)">-</div>
 </div>
 <div class="note">Mohon simpan nomor antrean Anda dan tunggu panggilan pada layar antrean.</div>
 </section>
@@ -119,6 +120,28 @@ input:focus,select:focus{border-color:var(--blue2);box-shadow:0 0 0 3px rgba(18,
 const SUPABASE_URL="https://pyawggjlbrvneflpsalj.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_5SdvMobBB2AvtXcJd_Scxw_rVsoqM8R";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+ 
+async function getNamaPetugas(counterCode){
+  if(!counterCode) return "";
+
+  try{
+    const {data,error}=await db.rpc("get_petugas_aktif_loket");
+
+    if(error) throw error;
+
+    const rows=Array.isArray(data)?data:[];
+    const petugas=rows.find(
+      row=>String(row.counter_code||"").toUpperCase()===
+           String(counterCode).toUpperCase()
+    );
+
+    return String(petugas?.staff_name||"").trim();
+  }catch(e){
+    console.error("Gagal memuat nama petugas:",e);
+    return "";
+  }
+}
+
 
 const CATEGORY_CONFIG=[
  {name:"Administrasi Kependudukan",code:"B",info:"13 jenis layanan"},
@@ -308,6 +331,20 @@ async function ambilNomor(){
    document.getElementById("ticketCounter").textContent=isIkdPerlinsosService(item)
      ?"Meja Pelayanan"
      :(r.counter_code==="K"?"Ruang Kepala Desa":(r.counter_code==="S"?"Ruang Sekretaris Desa":"Loket "+(r.counter_code||"-")));
+  
+const ticketStaff=document.getElementById("ticketStaff");
+
+if(isIkdPerlinsosService(item)){
+  ticketStaff.textContent="";
+}else if(["A","B","C","D","E"].includes(String(r.counter_code||"").toUpperCase())){
+  const namaPetugas=await getNamaPetugas(r.counter_code);
+  ticketStaff.textContent=namaPetugas
+    ?"Petugas: "+namaPetugas
+    :"Petugas belum ditetapkan";
+}else{
+  ticketStaff.textContent="";
+}
+
 
    ticket.classList.add("show");
    status("Nomor antrean berhasil diambil. Silakan menunggu panggilan.","success");
