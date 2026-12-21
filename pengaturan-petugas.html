@@ -1,0 +1,207 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan Petugas | Desa Bukit Raya</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f3f6fa;color:#172033;margin:0;padding:20px}
+main{max-width:850px;margin:auto}
+header{background:#123b63;color:white;padding:22px;border-radius:12px;margin-bottom:16px}
+h1{font-size:23px;margin:0 0 7px}
+header p{margin:0;color:#dceafa}
+.card{background:white;padding:20px;border:1px solid #e1e7ef;border-radius:12px;margin-bottom:16px}
+h2{font-size:18px;margin:0 0 15px}
+label{display:block;font-weight:bold;font-size:14px;margin:12px 0 6px}
+input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px;font-size:15px}
+button{border:0;border-radius:7px;padding:10px 14px;background:#155e9a;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.danger{background:#b42318}.success{background:#16804a}.secondary{background:#64748b}
+.hidden{display:none!important}
+.notice{padding:11px;border-radius:7px;margin:12px 0;font-size:14px}
+.error{background:#feecec;color:#9b1c1c}.ok{background:#e9f8ef;color:#17643a}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #e5eaf0}
+th{background:#f7f9fc}
+.active{color:#16804a;font-weight:bold}.inactive{color:#a33;font-weight:bold}
+.actions{white-space:nowrap}.actions button{font-size:12px;padding:8px}
+.muted{font-size:13px;color:#64748b}
+@media(max-width:600px){body{padding:10px}.card{padding:14px;overflow-x:auto}table{min-width:540px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Pengaturan Petugas Loket</h1>
+<p>Pemerintah Desa Bukit Raya</p>
+</header>
+
+<section class="card" id="loginCard">
+<h2>Verifikasi Admin</h2>
+<form id="loginForm">
+<label for="pin">PIN Admin</label>
+<input id="pin" type="password" minlength="4" maxlength="32" required>
+<br><br>
+<button id="loginBtn">Masuk</button>
+</form>
+</section>
+
+<div id="panel" class="hidden">
+<section class="card">
+<h2>Daftar Petugas</h2>
+<div id="message"></div>
+<button class="secondary" id="refreshBtn">Muat Ulang</button>
+<div style="overflow-x:auto;margin-top:14px">
+<table>
+<thead>
+<tr><th>Nama Petugas</th><th>Loket</th><th>Status</th><th>Aksi</th></tr>
+</thead>
+<tbody id="staffBody"></tbody>
+</table>
+</div>
+<p class="muted">Petugas lama tidak dihapus. Nonaktifkan petugas yang sudah tidak bertugas.</p>
+</section>
+
+<section class="card">
+<h2>Tambah Petugas Baru</h2>
+<form id="addForm">
+<label for="newName">Nama Petugas</label>
+<input id="newName" maxlength="100" required>
+<label for="newCounter">Loket</label>
+<select id="newCounter" required></select>
+<br><br>
+<button id="addBtn">Tambah Petugas</button>
+</form>
+</section>
+<button class="danger" id="logoutBtn">Keluar</button>
+</div>
+</main>
+
+<script>
+const SUPABASE_URL="https://pyawggjlbrvneflpsalj.supabase.co";
+const SUPABASE_KEY="sb_publishable_5SdvMobBB2AvtXcJd_Scxw_rVsoqM8R";
+const API=SUPABASE_URL+"/functions/v1/pengaturan-petugas";
+let token=sessionStorage.getItem("pengaturan_petugas_token")||"";
+
+const $=id=>document.getElementById(id);
+
+async function request(data,adminToken=""){
+ const headers={"Content-Type":"application/json","apikey":SUPABASE_KEY};
+ if(adminToken)headers["x-admin-token"]=adminToken;
+ const response=await fetch(API,{method:"POST",headers,body:JSON.stringify(data)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(result.error||"Permintaan gagal.");
+ return result;
+}
+
+function message(text,type="ok"){
+ $("message").className="notice "+type;
+ $("message").textContent=text;
+}
+
+function safe(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+async function loadStaff(){
+ $("staffBody").innerHTML="<tr><td colspan='4'>Memuat data...</td></tr>";
+ try{
+  const data=await request({action:"list_staff"},token);
+  const counters=new Map(data.counters.map(c=>[Number(c.id),c]));
+  $("staffBody").innerHTML=data.staff.map(s=>{
+   const c=counters.get(Number(s.counter_id));
+   const loket=c?safe(c.code+" — "+c.name):"Loket "+s.counter_id;
+   return `<tr>
+    <td><strong>${safe(s.name)}</strong></td>
+    <td>${loket}</td>
+    <td class="${s.is_active?"active":"inactive"}">${s.is_active?"Aktif":"Nonaktif"}</td>
+    <td class="actions">
+     <button class="${s.is_active?"danger":"success"}" data-id="${s.id}" data-active="${!s.is_active}">
+     ${s.is_active?"Nonaktifkan":"Aktifkan"}</button>
+    </td></tr>`;
+  }).join("")||"<tr><td colspan='4'>Belum ada petugas.</td></tr>";
+
+  $("newCounter").innerHTML="<option value=''>Pilih loket</option>"+
+   data.counters.filter(c=>c.is_active!==false).map(c=>
+   `<option value="${c.id}">${safe(c.code+" — "+c.name)}</option>`).join("");
+ }catch(e){
+  message(e.message,"error");
+  if(e.message.toLowerCase().includes("sesi"))logout();
+ }
+}
+
+function openPanel(){
+ $("loginCard").classList.add("hidden");
+ $("panel").classList.remove("hidden");
+ loadStaff();
+}
+
+$("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=$("loginBtn");
+ button.disabled=true;
+ button.textContent="Memeriksa...";
+ try{
+  const data=await request({action:"login",pin:$("pin").value});
+  token=data.token;
+  sessionStorage.setItem("pengaturan_petugas_token",token);
+  $("pin").value="";
+  openPanel();
+ }catch(err){alert(err.message);}
+ finally{button.disabled=false;button.textContent="Masuk";}
+});
+
+$("addForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const button=$("addBtn");
+ button.disabled=true;
+ try{
+  const data=await request({
+   action:"add_staff",
+   name:$("newName").value,
+   counter_id:Number($("newCounter").value)
+  },token);
+  $("newName").value="";
+  $("newCounter").value="";
+  message("Petugas "+data.staff.name+" berhasil ditambahkan.");
+  loadStaff();
+ }catch(err){message(err.message,"error");}
+ finally{button.disabled=false;}
+});
+
+$("staffBody").addEventListener("click",async e=>{
+ const button=e.target.closest("button[data-id]");
+ if(!button)return;
+ const active=button.dataset.active==="true";
+ if(!confirm(active?"Aktifkan kembali petugas ini?":"Nonaktifkan petugas ini?"))return;
+ button.disabled=true;
+ try{
+  const data=await request({
+   action:"set_staff_active",
+   staff_id:Number(button.dataset.id),
+   is_active:active
+  },token);
+  message(data.message);
+  loadStaff();
+ }catch(err){message(err.message,"error");button.disabled=false;}
+});
+
+$("refreshBtn").addEventListener("click",loadStaff);
+function logout(){
+ token="";
+ sessionStorage.removeItem("pengaturan_petugas_token");
+ $("panel").classList.add("hidden");
+ $("loginCard").classList.remove("hidden");
+}
+$("logoutBtn").addEventListener("click",logout);
+
+if(token){
+ request({action:"verify-session"},token)
+  .then(openPanel)
+  .catch(logout);
+}
+</script>
+</body>
+</html>
